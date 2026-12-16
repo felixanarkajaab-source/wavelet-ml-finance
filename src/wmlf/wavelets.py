@@ -29,13 +29,14 @@ MAD_TO_SIGMA = 0.6744897501960817  # Phi^{-1}(0.75)
 # helpers
 # ---------------------------------------------------------------------------
 def trailing_windows(x: np.ndarray, window: int) -> np.ndarray:
-    """``(n - window + 1, window)`` read-only view; row i ends at x[i + window - 1]."""
+    """``(n - window + 1, window)`` matrix; row i ends at x[i + window - 1]."""
     x = np.asarray(x, dtype=float)
     if x.ndim != 1:
         raise ValueError("x must be 1-D")
     if len(x) < window:
         return np.empty((0, window))
-    return sliding_window_view(x, window)
+    # materialise a writable copy: some PyWavelets builds reject read-only buffers
+    return sliding_window_view(x, window).copy()
 
 
 def align_to_series(values: np.ndarray, n: int, window: int) -> np.ndarray:
@@ -76,7 +77,7 @@ def wavelet_denoise(
     ``bayes``:     BayesShrink, thr_j = sigma^2 / sigma_xj per detail level.
     Approximation coefficients are never thresholded.
     """
-    x = np.asarray(x, dtype=float)
+    x = np.array(x, dtype=float)
     n = x.shape[-1]
     check_level(n, wavelet, level)
     coeffs = pywt.wavedec(x, wavelet, mode=mode, level=level, axis=-1)
@@ -112,7 +113,7 @@ def modwt_energy(x: np.ndarray, wavelet: str = "db4", level: int = 5) -> np.ndar
     With ``norm=True`` and an orthogonal wavelet the SWT is energy-preserving,
     so these are proper wavelet-variance estimates per scale (2^j .. 2^{j+1} days).
     """
-    x = np.asarray(x, dtype=float)
+    x = np.array(x, dtype=float)
     n = x.shape[-1]
     if n % (2**level):
         raise ValueError(f"SWT needs length divisible by 2**level ({2**level}); got {n}")
@@ -149,7 +150,7 @@ def mra(x: np.ndarray, wavelet: str = "db4", level: int = 5, mode: str = "symmet
     Returns shape (level + 1, ..., n): [A_J, D_J, ..., D_1]. The components sum
     back to ``x`` exactly (perfect reconstruction, tested).
     """
-    x = np.asarray(x, dtype=float)
+    x = np.array(x, dtype=float)
     check_level(x.shape[-1], wavelet, level)
     comps = pywt.mra(x, wavelet, level=level, axis=-1, transform="dwt", mode=mode)
     return np.stack(comps, axis=0)
@@ -187,7 +188,7 @@ def cwt_scalogram(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Continuous wavelet power |W(s, t)|^2 at the requested periods (in samples),
     normalised by the series variance, and the cone-of-influence in periods."""
-    x = np.asarray(x, dtype=float)
+    x = np.array(x, dtype=float)
     x = (x - x.mean()) / x.std()
     fc = pywt.central_frequency(wavelet)
     scales = fc * periods / dt
